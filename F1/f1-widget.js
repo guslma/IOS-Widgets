@@ -347,15 +347,21 @@ function drawTrackImage(trace, baseColorHex, canvasW = 300, canvasH = 200) {
   return ctx.getImage();
 }
 
+// Próxima corrida (não cancelada, sem testes de pré-temporada) que ainda não terminou.
+// Se a temporada do ano atual já acabou, procura no calendário do ano seguinte.
+// Se a API falhar, retorna null para o widget usar o cache (não pula de ano por engano).
 async function getCurrentOrNextMeeting() {
-  const year = new Date().getFullYear();
-  const meetings = await fetchJSON(`${API}/meetings?year=${year}`);
-  if (!Array.isArray(meetings)) return null;
   const now = new Date();
-  const upcoming = meetings
-    .filter(m => !m.is_cancelled && new Date(m.date_end) >= now)
-    .sort((a, b) => new Date(a.date_start) - new Date(b.date_start));
-  return upcoming[0] || null;
+  const year = now.getFullYear();
+  for (const y of [year, year + 1]) {
+    const meetings = await fetchJSON(`${API}/meetings?year=${y}`);
+    if (!Array.isArray(meetings)) return null;
+    const upcoming = meetings
+      .filter(m => !m.is_cancelled && m.meeting_name !== "Pre-Season Testing" && new Date(m.date_end) >= now)
+      .sort((a, b) => new Date(a.date_start) - new Date(b.date_start));
+    if (upcoming[0]) return upcoming[0];
+  }
+  return null;
 }
 
 async function getMeetingRound(meeting) {
@@ -526,15 +532,16 @@ async function createWidget() {
     // OpenF1 blocks free access to everything (even /meetings) while any session
     // is live anywhere. Fall back to the last known-good schedule instead of
     // showing a misleading "no race scheduled" message.
+    // Só usa o cache se a corrida guardada ainda não terminou: corrida passada não é "próxima".
     const cached = await loadScheduleCache();
-    if (cached) {
+    if (cached && new Date(cached.meeting.date_end) >= new Date()) {
       meeting = cached.meeting;
       allSessions = cached.allSessions;
     }
   }
 
   if (!meeting) {
-    const t = widget.addText("Nenhuma corrida agendada");
+    const t = widget.addText("Temporada encerrada. Sem próxima corrida no calendário");
     t.textColor = Color.white();
     return widget;
   }
