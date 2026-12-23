@@ -151,6 +151,25 @@ const SEPANG_TRACE = {
   rotation: 0,
 };
 
+// Ajuste de orientação por circuito (comparado com o gráfico de referência de 2026).
+// extra: graus a somar à rotação da API; mirror: espelha o traçado no eixo X.
+const TRACK_ORIENTATION = {
+  63: { extra: 180 },              // Sakhir
+  10: { extra: 270 },              // Melbourne
+  46: { extra: -49 },              // Suzuka (igual ao gráfico de referência de 2026)
+  22: { extra: 90 },               // Mônaco
+  23: { extra: 90 },               // Montreal
+  15: { mirror: true },            // Catalunha
+  7: { extra: 180 },               // Spa-Francorchamps
+  55: { extra: 180 },              // Zandvoort
+  39: { extra: 180 },              // Monza
+  144: { extra: 90 },              // Baku
+  65: { extra: 180 },              // Cidade do México
+  152: { extra: 180 },             // Las Vegas
+  150: { mirror: true },           // Lusail
+  70: { extra: 180 },              // Yas Marina
+};
+
 async function getCircuitTrace(circuitKey, year) {
   if (circuitKey === 153) {
     return MADRING_TRACE;
@@ -161,7 +180,13 @@ async function getCircuitTrace(circuitKey, year) {
   try {
     const data = await fetchJSON(`https://api.multiviewer.app/api/v1/circuits/${circuitKey}/${year}`);
     if (!data || !data.x || !data.y || data.x.length < 2) return null;
-    return { x: data.x, y: data.y, rotation: data.rotation || 0 };
+    const fix = TRACK_ORIENTATION[circuitKey] || {};
+    return {
+      x: data.x,
+      y: data.y,
+      rotation: (data.rotation || 0) + (fix.extra || 0),
+      mirror: Boolean(fix.mirror),
+    };
   } catch (e) {
     return null;
   }
@@ -183,7 +208,7 @@ function computeTrackPoints(trace, canvasW, canvasH, pad) {
   const cy = (Math.min(...raw.map(p => p.y)) + Math.max(...raw.map(p => p.y))) / 2;
 
   const rotated = raw.map(p => {
-    const dx = p.x - cx;
+    const dx = (trace.mirror ? -1 : 1) * (p.x - cx);
     // Source data is Y-up (Cartesian); the canvas is Y-down, so flip here to avoid a mirrored track.
     const dy = -(p.y - cy);
     return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
